@@ -33,7 +33,7 @@ import CoreImage.CIFilterBuiltins
                         Text("신뢰하는 USB/로컬 네트워크에서만 사용하세요. 연결 키와 PC-아이폰 구간은 암호화되지 않습니다. HTTPS 내용은 원래의 TLS로 보호됩니다.")
                     }
                     Section("기록") { Text(relay.events).font(.caption.monospaced()).textSelection(.enabled) }
-                }.navigationTitle("CellRelay 0.8")
+                }.navigationTitle("CellRelay 0.8.1")
             }.onChange(of: phase) { value in
                 switch value {
                 case .inactive: relay.prepareForBackground()
@@ -147,7 +147,7 @@ final class Relay: ObservableObject {
             stop(resumeWhenActive: autoResume); backgroundStatus = "백그라운드 시간 미허용 · \(resumeHint)"; return
         }
         backgroundStatus = "백그라운드 · 기존 연결만 마무리 중"
-        queue.async { self.queueIsBackground = true }
+        queue.sync { self.queueIsBackground = true }
     }
     func enterForeground() {
         isBackground = false
@@ -189,7 +189,7 @@ final class Relay: ObservableObject {
     func rotateKey() { guard !running else { return }; token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     func note(_ message: String) { DispatchQueue.main.async { self.events = String((self.events + "\n" + message).suffix(6000)) } }
     func start(dynamicPort: Bool = false) {
-        guard !running, !isBackground else { return }
+        guard !running, listener == nil, !isBackground else { return }
         resumeOnForeground = false
         do {
             let currentRun = UUID(); let connectionToken = token
@@ -210,7 +210,7 @@ final class Relay: ObservableObject {
                         guard let self, self.runID == currentRun else { return }
                         self.statistics = summary
                         if refreshAddress && !self.isBackground { self.refreshAddresses() }
-                        if drained && self.isBackground { self.stop(resumeWhenActive: self.autoResume); self.backgroundStatus = "기존 연결 완료 · \(self.resumeHint)" }
+                        if drained && self.isBackground && self.queue.sync(execute: { self.queueRunID == currentRun && self.sessions.isEmpty }) { self.stop(resumeWhenActive: self.autoResume); self.backgroundStatus = "기존 연결 완료 · \(self.resumeHint)" }
                         else if self.isBackground {
                             let remaining = UIApplication.shared.backgroundTimeRemaining
                             self.backgroundStatus = remaining.isFinite && remaining < 86400 ? "백그라운드 · 남은 시간 약 \(Int(max(0, remaining)))초" : "백그라운드 · iOS 허용 시간 내 연결 마무리"
@@ -226,6 +226,7 @@ final class Relay: ObservableObject {
                     guard self.runID == currentRun else { return }
                     switch state {
                     case .ready:
+                        guard !self.isBackground else { self.stop(resumeWhenActive: self.autoResume); self.backgroundStatus = "백그라운드 전환 중 시작 취소 · \(self.resumeHint)"; return }
                         self.listenPort = listener?.port?.rawValue ?? 0
                         if self.listenPort > 0 { self.preferredPort = self.listenPort }
                         self.status = "연결 대기 · 포트 \(self.listenPort)"; self.running = true; UIApplication.shared.isIdleTimerDisabled = !self.isBackground
@@ -418,6 +419,7 @@ private final class Session {
         client.cancel(); upstream?.cancel(); ended()
     }
 }
+
 
 
 
