@@ -33,7 +33,7 @@ import CoreImage.CIFilterBuiltins
                         Text("신뢰하는 USB/로컬 네트워크에서만 사용하세요. 연결 키와 PC-아이폰 구간은 암호화되지 않습니다. HTTPS 내용은 원래의 TLS로 보호됩니다.")
                     }
                     Section("기록") { Text(relay.events).font(.caption.monospaced()).textSelection(.enabled) }
-                }.navigationTitle("CellRelay 0.8.1")
+                }.navigationTitle("CellRelay 0.8.2")
             }.onChange(of: phase) { value in
                 switch value {
                 case .inactive: relay.prepareForBackground()
@@ -312,7 +312,7 @@ private final class Session {
         }
         self.watchdog = watchdog; watchdog.resume()
         client.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+            guard let self, !self.finished else { return }
             if case .ready = state { self.readHello() }
             if case .failed = state { self.close() }
         }
@@ -419,6 +419,7 @@ private final class Session {
         client.cancel(); upstream?.cancel(); ended()
     }
 }
+
 
 
 
